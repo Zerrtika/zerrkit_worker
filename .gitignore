@@ -1,0 +1,3 @@
+dist/
+*.exe
+zerrkit_worker
