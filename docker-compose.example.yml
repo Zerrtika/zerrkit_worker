@@ -1,0 +1,60 @@
+# ZerrKit Go worker with a Valkey broker and a ZerrKit panel.
+#
+# Change every password/token before use. All ports are published on the host
+# loopback only. Authentication is enabled by default on the panel: create the
+# administrator at http://127.0.0.1:8765 on first launch.
+#
+# The panel publishes jobs to the shared stream with ZKIT_SCHEDULER_TRANSPORT=worker
+# and the Go worker consumes them. Register a node in Settings -> Nodes on the
+# panel with the same key and secret as ZKIT_WORKER_NODE_KEY / ZKIT_WORKER_TOKEN
+# below, and give scheduled jobs `{"action": "noop", "node": "<key>"}` so the Go
+# worker picks them up. Plugin handlers stay in the Python worker.
+services:
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--requirepass", "change-me"]
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-a", "change-me", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  zerrkit:
+    image: zerrtika/zerrkit:0.1.0
+    container_name: zerrkit
+    restart: unless-stopped
+    depends_on:
+      valkey:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      ZKIT_CACHE_ENABLED: "1"
+      ZKIT_CACHE_URL: valkey://:change-me@valkey:6379/0
+      ZKIT_CACHE_TTL: "300"
+      ZKIT_SCHEDULER_TRANSPORT: worker
+      ZBCP_VERBOSE: "0"
+    volumes:
+      - ./runtime:/app/runtime
+      - ./logs:/app/logs
+
+  zerrkit-worker:
+    image: zerrtika/zerrkit_worker:0.1.0
+    container_name: zerrkit-worker
+    restart: unless-stopped
+    depends_on:
+      valkey:
+        condition: service_healthy
+      zerrkit:
+        condition: service_started
+    environment:
+      ZKIT_WORKER_REDIS_URL: redis://:change-me@valkey:6379/0
+      ZKIT_WORKER_PANEL_URL: http://zerrkit:8765
+      ZKIT_WORKER_NODE_KEY: zerrkit-worker
+      ZKIT_WORKER_TOKEN: change-me-node-secret
+
+volumes:
+  valkey-data:
