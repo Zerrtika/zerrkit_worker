@@ -1,64 +1,26 @@
-# ZerrKit Docker worker with a Valkey broker and a ZerrKit panel.
+# Default deployment: ONE ZerrKit Docker worker container on a node.
 #
-# A node is a remote Docker host, not another panel. Register the worker in the
-# panel at Settings -> Nodes with the same key and secret as
-# ZKIT_WORKER_NODE_KEY / ZKIT_WORKER_TOKEN below, then use its URL
-# (http://<host>:8787) as the node URL. Toolkits deploy Compose projects to it.
+# No panel, database or broker runs here. Redis/Valkey is optional and only
+# needed for scheduled jobs; uncomment ZKIT_WORKER_REDIS_URL and add a broker
+# reachable from this host if you use them.
 #
-# Change every password/token before use. All ports are published on the host
-# loopback only. The worker mounts the Docker socket, which is root-equivalent:
-# keep it on a trusted network and enable authentication on the panel.
+# Change the node key and secret before use. The worker port is published on the
+# host loopback in this example; for a remote panel, publish it on a private
+# interface and firewall it. Mounting the Docker socket is root-equivalent.
 services:
-  valkey:
-    image: valkey/valkey:8-alpine
-    restart: unless-stopped
-    command: ["valkey-server", "--requirepass", "change-me"]
-    volumes:
-      - valkey-data:/data
-    healthcheck:
-      test: ["CMD", "valkey-cli", "-a", "change-me", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  zerrkit:
-    image: zerrtika/zerrkit:0.1.1
-    container_name: zerrkit
-    restart: unless-stopped
-    depends_on:
-      valkey:
-        condition: service_healthy
-    ports:
-      - "127.0.0.1:8765:8765"
-    environment:
-      ZKIT_CACHE_ENABLED: "1"
-      ZKIT_CACHE_URL: valkey://:change-me@valkey:6379/0
-      ZKIT_CACHE_TTL: "300"
-      ZKIT_SCHEDULER_TRANSPORT: worker
-      ZBCP_VERBOSE: "0"
-    volumes:
-      - ./runtime:/app/runtime
-      - ./logs:/app/logs
-      - /var/run/docker.sock:/var/run/docker.sock
-
   zerrkit-worker:
     image: zerrtika/zerrkit_worker:0.1.1
     container_name: zerrkit-worker
     restart: unless-stopped
-    depends_on:
-      valkey:
-        condition: service_healthy
-      zerrkit:
-        condition: service_started
     ports:
       - "127.0.0.1:8787:8787"
     environment:
-      ZKIT_WORKER_REDIS_URL: redis://:change-me@valkey:6379/0
-      ZKIT_WORKER_PANEL_URL: http://zerrkit:8765
-      ZKIT_WORKER_NODE_KEY: zerrkit-worker
+      ZKIT_WORKER_NODE_KEY: home_server
       ZKIT_WORKER_TOKEN: change-me-node-secret
+      ZKIT_WORKER_PANEL_URL: http://127.0.0.1:8765
       ZKIT_WORKER_BIND: 0.0.0.0:8787
       ZKIT_WORKER_DATA_DIR: /app/runtime
+      # ZKIT_WORKER_REDIS_URL: rediss://:change-me@broker:6379/0
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./worker-projects:/app/runtime
@@ -67,6 +29,3 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-
-volumes:
-  valkey-data:

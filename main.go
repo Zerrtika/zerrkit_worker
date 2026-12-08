@@ -1,7 +1,8 @@
 // ZerrKit Go worker: a signed Docker deployment agent for remote nodes.
 //
-// A node is a remote Docker host, not another panel. The worker exposes two
-// token-authenticated endpoints for on-demand Compose actions and optionally
+// A node is a remote Docker host, not another panel. The worker deploys a
+// single container by default, with Compose projects as an advanced mode. It
+// exposes two token-authenticated endpoints for on-demand actions and optionally
 // consumes fixed jobs from the panel's Redis/Valkey stream. It runs no Python
 // plugin handlers and never turns request data into a command or a shell string.
 package main
@@ -142,6 +143,11 @@ func streamAction(cfg config, name, raw string) (bool, string, string) {
 		var request deployRequest
 		if err := json.Unmarshal([]byte(raw), &request); err != nil {
 			return false, "Invalid job config", err.Error()
+		}
+		if _, ok := composeArgs[name]; ok {
+			request.Mode = "compose"
+		} else {
+			request.Mode = "container"
 		}
 		request.Action = name
 		return dockerCompose(cfg, request)
