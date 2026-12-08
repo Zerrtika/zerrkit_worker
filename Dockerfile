@@ -5,8 +5,12 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -o /out/zerrkit_worker .
 
-FROM alpine:3.20
-RUN apk add --no-cache ca-certificates && adduser -D -u 10001 zkworker
+# The worker needs the docker CLI and Compose plugin on the node it manages.
+# docker:*-cli provides both; the daemon socket is mounted at run time.
+FROM docker:27-cli
+RUN apk add --no-cache ca-certificates
 COPY --from=build /out/zerrkit_worker /usr/local/bin/zerrkit_worker
-USER 10001
+COPY version.json /app/version.json
+WORKDIR /app
+EXPOSE 8787
 ENTRYPOINT ["/usr/local/bin/zerrkit_worker"]

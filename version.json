@@ -1,0 +1,4 @@
+{
+  "version": "0.1.1",
+  "notes": "Nodes are now remote Docker hosts. The worker deploys and manages Compose projects over signed HTTP requests and still consumes fixed jobs from Redis Streams."
+}
